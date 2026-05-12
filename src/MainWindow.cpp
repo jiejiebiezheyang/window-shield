@@ -9,11 +9,13 @@
 #include <commctrl.h>
 
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "advapi32.lib")
 
 #define ID_TIMER 1       ///< 定时器 ID
 #define ID_LISTVIEW 100  ///< ListView 控件 ID
 
-static const WCHAR* CLASS_NAME = L"GhostViewClass";  ///< 窗口类名
+static const WCHAR* CLASS_NAME = L"GhostViewClass";    ///< 窗口类名
+static const WCHAR* REGISTRY_KEY = L"Software\\GhostView";  ///< 注册表键路径
 
 /**
  * @brief 构造函数
@@ -25,6 +27,7 @@ MainWindow::MainWindow()
     , m_hListView(nullptr)
     , m_hInstance(nullptr)
     , m_flagToPreserveSettings(false)
+    , m_savedStatesApplied(false)
 {
 }
 
@@ -235,11 +238,130 @@ void MainWindow::OnCreate()
  * 定时执行：
  * 1. 同步窗口列表（检测新窗口/已关闭窗口）
  * 2. 更新复选框状态（读取实际状态，响应用户操作）
+ * 3. 首次同步后，应用保存的窗口状态
  */
 void MainWindow::OnTimer()
 {
     SyncWindowList();
     UpdateCheckStates();
+
+    if (!m_savedStatesApplied)
+    {
+        ApplySavedWindowStates();
+        m_savedStatesApplied = true;
+    }
+}
+
+/**
+ * @brief 获取窗口的进程可执行文件名
+ * @param hWnd 目标窗口句柄
+ * @return 进程可执行文件名（如 "notepad.exe"），失败返回空字符串
+ *
+ * 通过窗口句柄获取所属进程 ID，打开进程后查询可执行文件路径，
+ * 提取文件名部分作为跨会话稳定的窗口标识。
+ */
+std::wstring MainWindow::GetWindowIdentifier(HWND hWnd)
+{
+    DWORD procId = 0;
+    GetWindowThreadProcessId(hWnd, &procId);
+
+    HANDLE hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, procId);
+    if (hProcess == nullptr)
+    {
+        return L"";
+    }
+
+    WCHAR exePath[MAX_PATH];
+    DWORD size = MAX_PATH;
+    std::wstring result;
+
+    if (QueryFullProcessImageNameW(hProcess, 0, exePath, &size))
+    {
+        std::wstring path(exePath, size);
+        size_t pos = path.find_last_of(L"\\/");
+        result = (pos != std::wstring::npos) ? path.substr(pos + 1) : path;
+    }
+
+    CloseHandle(hProcess);
+    return result;
+}
+
+/**
+ * @brief 保存窗口状态到注册表
+ * @param hWnd 目标窗口句柄
+ * @param affinity Display Affinity 值
+ *
+ * 以进程可执行文件名作为注册表值名称，保存窗口的隐藏状态。
+ * affinity > 0 时写入注册表，affinity == 0 时删除对应注册表项。
+ */
+void MainWindow::SaveWindowState(HWND hWnd, int affinity)
+{
+    std::wstring identifier = GetWindowIdentifier(hWnd);
+    if (identifier.empty())
+    {
+        return;
+    }
+
+    HKEY hKey;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, REGISTRY_KEY, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &hKey, nullptr) == ERROR_SUCCESS)
+    {
+        if (affinity > 0)
+        {
+            RegSetValueExW(hKey, identifier.c_str(), 0, REG_DWORD, reinterpret_cast<const BYTE*>(&affinity), sizeof(affinity));
+        }
+        else
+        {
+            RegDeleteValueW(hKey, identifier.c_str());
+        }
+        RegCloseKey(hKey);
+    }
+}
+
+/**
+ * @brief 应用保存的窗口状态
+ *
+ * 从注册表读取之前保存的窗口隐藏状态，对匹配的窗口：
+ * 1. 设置复选框为勾选状态
+ * 2. 调用 SetWindowDisplayAffinity 隐藏窗口
+ *
+ * 仅在首次定时器同步后调用一次，避免与正常同步逻辑冲突。
+ */
+void MainWindow::ApplySavedWindowStates()
+{
+    HKEY hKey;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, REGISTRY_KEY, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
+    {
+        return;
+    }
+
+    int count = ListView_GetItemCount(m_hListView);
+    for (int i = 0; i < count; i++)
+    {
+        LVITEMW lvi = { 0 };
+        lvi.mask = LVIF_PARAM;
+        lvi.iItem = i;
+        ListView_GetItem(m_hListView, &lvi);
+        HWND handle = reinterpret_cast<HWND>(lvi.lParam);
+
+        std::wstring identifier = GetWindowIdentifier(handle);
+        if (identifier.empty())
+        {
+            continue;
+        }
+
+        DWORD affinity = 0;
+        DWORD dataSize = sizeof(affinity);
+        if (RegQueryValueExW(hKey, identifier.c_str(), nullptr, nullptr, reinterpret_cast<LPBYTE>(&affinity), &dataSize) == ERROR_SUCCESS)
+        {
+            if (affinity > 0)
+            {
+                ListView_SetCheckState(m_hListView, i, TRUE);
+                WindowHandler::SetWindowDisplayAffinity(handle, 0x11);
+            }
+        }
+    }
+
+    RegCloseKey(hKey);
 }
 
 /**
@@ -397,6 +519,8 @@ void MainWindow::UpdateCheckStates()
                 WindowHandler::SetWindowDisplayAffinity(handle, target ? 0x11 : 0x0);
                 status = WindowHandler::GetWindowDisplayAffinity(handle);
                 isProtected = status > 0;
+                // 保存窗口状态到注册表
+                SaveWindowState(handle, target ? 0x11 : 0x0);
             }
         }
 

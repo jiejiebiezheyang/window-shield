@@ -29,6 +29,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     psapi
     kernel32
     comctl32
+    advapi32
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE

@@ -44,6 +44,7 @@ private:
     HWND m_hListView;               ///< ListView 控件句柄
     HINSTANCE m_hInstance;          ///< 应用程序实例句柄
     bool m_flagToPreserveSettings;  ///< 是否保留用户设置（首次加载后设为 true）
+    bool m_savedStatesApplied;      ///< 是否已应用保存的窗口状态
     std::unordered_map<HWND, WindowInfo> m_windowMap;  ///< 窗口句柄到窗口信息的映射
 
     /**
@@ -69,6 +70,34 @@ private:
      * 定时同步窗口列表和状态
      */
     void OnTimer();
+
+    /**
+     * @brief 应用保存的窗口状态
+     *
+     * 从注册表读取之前保存的窗口隐藏状态，并恢复对应窗口的 Display Affinity。
+     * 仅在首次定时器同步后调用一次。
+     */
+    void ApplySavedWindowStates();
+
+    /**
+     * @brief 保存窗口状态到注册表
+     * @param hWnd 目标窗口句柄
+     * @param affinity Display Affinity 值
+     *
+     * 以进程可执行文件名作为标识，将窗口的隐藏状态保存到注册表。
+     * affinity > 0 时保存，affinity == 0 时删除对应注册表项。
+     */
+    void SaveWindowState(HWND hWnd, int affinity);
+
+    /**
+     * @brief 获取窗口的进程可执行文件名
+     * @param hWnd 目标窗口句柄
+     * @return 进程可执行文件名（如 "notepad.exe"），失败返回空字符串
+     *
+     * 通过窗口句柄获取所属进程，再查询进程的可执行文件名。
+     * 用作注册表中的窗口标识，跨会话保持稳定。
+     */
+    static std::wstring GetWindowIdentifier(HWND hWnd);
 
     /**
      * @brief 处理 WM_SIZE 消息
