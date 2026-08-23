@@ -1,4 +1,4 @@
-# GhostView
+# WindowShield
 
 一个轻量级的 Windows 桌面应用程序，用于控制窗口是否被屏幕共享/录屏软件捕获。
 

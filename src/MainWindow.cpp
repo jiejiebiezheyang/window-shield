@@ -14,8 +14,8 @@
 #define ID_TIMER 1       ///< 定时器 ID
 #define ID_LISTVIEW 100  ///< ListView 控件 ID
 
-static const WCHAR* CLASS_NAME = L"GhostViewClass";    ///< 窗口类名
-static const WCHAR* REGISTRY_KEY = L"Software\\GhostView";  ///< 注册表键路径
+static const WCHAR* CLASS_NAME = L"WindowShieldClass";    ///< 窗口类名
+static const WCHAR* REGISTRY_KEY = L"Software\\WindowShield";  ///< 注册表键路径
 
 /**
  * @brief 构造函数
@@ -87,7 +87,7 @@ bool MainWindow::Create(HINSTANCE hInstance)
     m_hWnd = CreateWindowExW(
         0,
         CLASS_NAME,
-        L"GhostView",
+        L"WindowShield",
         WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT,
         340, 450,
