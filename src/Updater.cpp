@@ -8,12 +8,10 @@
 #include <iostream>
 #include <charconv>
 #include <tuple>
-#define WIN32_LEAN_AND_MEAN  
-#include <Windows.h>
-#define CPPHTTPLIB_OPENSSL_SUPPORT
+#include <windows.h>
+#include <winhttp.h>
 #include "Updater.h"
 #include <shellapi.h>
-#include "httplib.h"
 #include "nlohmann/json.hpp"
 #include <cstdio>
 
@@ -23,32 +21,99 @@ void updateOnStartUp()
 {
     try
     {
-        httplib::Client cli("https://api.gitee.com");
-        httplib::Result res = cli.Get("/api/v5/repos/jiejiebiezheyang/window-shield/releases/latest");
+        //httplib::Client cli("https://api.gitee.com");
+        //httplib::Result res = cli.Get("/api/v5/repos/jiejiebiezheyang/window-shield/releases/latest");
 
-        if (res)
+        // 1. 打开会话
+        HINTERNET hSession = WinHttpOpen(
+            L"VersionChecker/1.0",
+            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            WINHTTP_NO_PROXY_NAME,
+            WINHTTP_NO_PROXY_BYPASS,
+            0);
+        if (!hSession) return;
+        // 2. 连接服务器
+        HINTERNET hConnect = WinHttpConnect(
+            hSession,
+            L"api.gitee.com",
+            INTERNET_DEFAULT_HTTPS_PORT,   // 443
+            0);
+        if (!hConnect) return;
+        // 3. 创建请求（路径 + HTTPS + 自动跟随重定向）
+        HINTERNET hRequest = WinHttpOpenRequest(
+            hConnect,
+            L"GET",
+            L"/api/v5/repos/jiejiebiezheyang/window-shield/releases/latest",
+            NULL,
+            WINHTTP_NO_REFERER,
+            WINHTTP_DEFAULT_ACCEPT_TYPES,
+            WINHTTP_FLAG_SECURE | WINHTTP_FLAG_REFRESH);  // 关键
+        if (!hRequest) return;
+        // 4. 发送请求
+        if (!WinHttpSendRequest(
+            hRequest,
+            WINHTTP_NO_ADDITIONAL_HEADERS, 0,
+            WINHTTP_NO_REQUEST_DATA, 0,
+            0, 0))
         {
-            // 解析响应体
-            std::string body = res->body;
-            json body_json = json::parse(body);
-            int release_id = body_json["id"]; // 尝试获取 release_id
-            if (!body_json.contains("id")) return;
-            std::string tag_name = body_json["tag_name"]; // 获取 tag_name
-            if (HasNewVersion(tag_name))
+
+            WinHttpCloseHandle(hRequest);
+            WinHttpCloseHandle(hConnect);
+            WinHttpCloseHandle(hSession);
+        }
+        // 5. 接收响应
+        if (!WinHttpReceiveResponse(hRequest, NULL))
+        {
+
+            WinHttpCloseHandle(hRequest);
+            WinHttpCloseHandle(hConnect);
+            WinHttpCloseHandle(hSession);
+        }
+        // 6. 读取响应体到 std::string
+        std::string response;
+        {
+            DWORD dwSize = 0;
+            DWORD dwDownloaded = 0;
+            do
             {
-                std::string info = "检测到新版本 " + tag_name + " , 是否立即前往下载";
-                std::wstring w_info = StringToWString(info);
-                int result = MessageBoxExW(nullptr, w_info.c_str(), L"更新提示", MB_OKCANCEL | MB_ICONINFORMATION, 0);
-                if (result == IDOK)
+                if (!WinHttpQueryDataAvailable(hRequest, &dwSize))
                 {
-                    //  打开浏览器
-                    OpenUrl(tag_name);
+                    printf("WinHttpQueryDataAvailable failed: %lu\n", GetLastError());
+                    break;
                 }
+                if (dwSize == 0) break;   // 读完了
+
+                // 用 std::string 当缓冲区，避免手动 new/delete
+                std::string chunk(dwSize, '\0');
+
+                if (!WinHttpReadData(hRequest, &chunk[0], dwSize, &dwDownloaded))
+                {
+                    printf("WinHttpReadData failed: %lu\n", GetLastError());
+                    break;
+                }
+
+                chunk.resize(dwDownloaded);   // 按实际读取长度裁剪
+                response += chunk;            // 追加
+            } while (dwSize > 0);
+        }
+
+        json body_json = json::parse(response);
+        int release_id = body_json["id"]; // 尝试获取 release_id
+        if (!body_json.contains("id")) return;
+        std::string tag_name = body_json["tag_name"]; // 获取 tag_name
+        if (HasNewVersion(tag_name))
+        {
+            std::string info = "检测到新版本 " + tag_name + " , 是否立即前往下载";
+            std::wstring w_info = StringToWString(info);
+            int result = MessageBoxExW(nullptr, w_info.c_str(), L"更新提示", MB_OKCANCEL | MB_ICONINFORMATION, 0);
+            if (result == IDOK)
+            {
+                //  打开浏览器
+                OpenUrl(tag_name);
             }
         }
     }
     catch (const std::exception& e) {}
-
 }
 
 // char (UTF-8) -> wchar_t

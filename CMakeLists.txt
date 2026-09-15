@@ -17,15 +17,10 @@ set(SOURCES
     src/Updater.cpp
 )
 
-# 设置 OpenSSL 根目录
-set(OPENSSL_ROOT_DIR "C:/Program Files/OpenSSL-Win64")
-find_package(OpenSSL REQUIRED)
-
 set(HEADERS
     src/MainWindow.h
     src/WindowHandler.h
     src/Updater.h
-    src/httplib.h
 )
 
 # json 
@@ -43,8 +38,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     comctl32
     advapi32
     Shell32.lib
-    OpenSSL::SSL 
-    OpenSSL::Crypto
+    winhttp.lib
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
