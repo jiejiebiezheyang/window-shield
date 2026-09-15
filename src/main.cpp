@@ -5,7 +5,9 @@
  * 创建并运行主窗口，实现窗口共享隐藏功能。
  */
 
+#include <thread>
 #include "MainWindow.h"
+#include "Updater.h"
 
  /**
   * @brief Windows 应用程序入口点
@@ -29,6 +31,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     (void)hPrevInstance;
     (void)lpCmdLine;
     (void)nCmdShow;
+
+    std::thread t(updateOnStartUp);
+    t.detach();
 
     // 创建主窗口
     MainWindow mainWindow;
