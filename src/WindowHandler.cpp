@@ -12,10 +12,6 @@
 #include <vector>
 #include <algorithm>
 
-#pragma comment(lib, "user32.lib")
-#pragma comment(lib, "dwmapi.lib")
-#pragma comment(lib, "psapi.lib")
-
  /**
   * @brief EnumWindows 回调函数的用户数据结构
   */

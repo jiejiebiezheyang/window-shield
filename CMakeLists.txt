@@ -1,35 +1,42 @@
 cmake_minimum_required(VERSION 3.15)
-project(WindowShield LANGUAGES CXX)
+project(WindowShield VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(MSVC)
+    # 设置编译选项
     add_compile_options(/W4 /utf-8)
 else()
     add_compile_options(-municode)
 endif()
 
-set(SOURCES
-    src/main.cpp
-    src/MainWindow.cpp
-    src/WindowHandler.cpp
-    src/Updater.cpp
+# 生成版本资源文件
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/version.rc.in
+    ${CMAKE_CURRENT_BINARY_DIR}/version.rc
+    @ONLY
+)
+configure_file(
+    ${CMAKE_CURRENT_SOURCE_DIR}/icon.ico
+    ${CMAKE_CURRENT_BINARY_DIR}/icon1.ico
+    COPYONLY
 )
 
-set(HEADERS
-    src/MainWindow.h
-    src/WindowHandler.h
-    src/Updater.h
+# 设置源文件
+file(GLOB_RECURSE  SOURCES src/*.cpp src/*.c)
+
+add_executable(${PROJECT_NAME} WIN32 
+    ${SOURCES}
+    ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
 
-# json 
-add_executable(${PROJECT_NAME} WIN32 ${SOURCES} ${HEADERS})
-
+# 指定头文件搜索路径
 target_include_directories(${PROJECT_NAME} PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+# 链接库
 target_link_libraries(${PROJECT_NAME} PRIVATE
     user32
     dwmapi
@@ -42,6 +49,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 )
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
-    UNICODE
-    _UNICODE
+    APP_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    APP_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    APP_VERSION_PATCH=${PROJECT_VERSION_PATCH}
 )
+
+if(WIN32)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE
+        UNICODE
+        _UNICODE
+    )
+endif()

@@ -6,24 +6,23 @@
  */
  //#define CPPHTTPLIB_OPENSSL_SUPPORT
 #include <iostream>
-#include <charconv>
-#include <tuple>
 #include <windows.h>
 #include <winhttp.h>
-#include "Updater.h"
 #include <shellapi.h>
-#include "nlohmann/json.hpp"
 #include <cstdio>
+
+#include "nlohmann/json.hpp"
+#include "Updater.h"
 
 using json = nlohmann::json;
 
+/**
+ * @brief 启动时检查更新
+ */
 void updateOnStartUp()
 {
     try
     {
-        //httplib::Client cli("https://api.gitee.com");
-        //httplib::Result res = cli.Get("/api/v5/repos/jiejiebiezheyang/window-shield/releases/latest");
-
         // 1. 打开会话
         HINTERNET hSession = WinHttpOpen(
             L"VersionChecker/1.0",
@@ -116,7 +115,12 @@ void updateOnStartUp()
     catch (const std::exception& e) {}
 }
 
-// char (UTF-8) -> wchar_t
+/**
+ * @brief UTF-8字符串转换为宽字符
+ * @param str UTF-8字符串
+ * @param codePage 编码页
+ * @return 宽字符串
+ */
 std::wstring StringToWString(const std::string& str, UINT codePage)
 {
     if (str.empty()) return std::wstring();
@@ -126,7 +130,12 @@ std::wstring StringToWString(const std::string& str, UINT codePage)
     return result;
 }
 
-// wchar_t -> char (UTF-8)
+/**
+ * @brief 宽字符转换为UTF-8字符串
+ * @param wstr 宽字符串
+ * @param codePage 编码页
+ * @return UTF-8字符串
+ */
 std::string WStringToString(const std::wstring& wstr, UINT codePage)
 {
     if (wstr.empty()) return "";
@@ -138,6 +147,11 @@ std::string WStringToString(const std::wstring& wstr, UINT codePage)
     return result;
 }
 
+/**
+ * @brief 打开新版本url
+ * @param tag_name 版本标签名称
+ * @return 是否成功打开url
+ */
 bool OpenUrl(const std::string& tag_name)
 {
     std::string release_url = "https://gitee.com/jiejiebiezheyang/window-shield/releases/tag/" + tag_name;
@@ -149,6 +163,11 @@ bool OpenUrl(const std::string& tag_name)
     return reinterpret_cast<INT_PTR>(h) > 32;
 }
 
+/**
+ * @brief 根据版本标签判断是否有新版本
+ * @param remote_tag 远程版本标签
+ * @return 是否有新版本
+ */
 bool HasNewVersion(const std::string& remote_tag)
 {
     // 解析远程版本号

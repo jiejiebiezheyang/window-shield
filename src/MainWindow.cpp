@@ -7,9 +7,7 @@
 
 #include "MainWindow.h"
 #include <commctrl.h>
-
-#pragma comment(lib, "comctl32.lib")
-#pragma comment(lib, "advapi32.lib")
+#include "resource.h"
 
 #define ID_TIMER 1       ///< 定时器 ID
 #define ID_LISTVIEW 100  ///< ListView 控件 ID
@@ -79,6 +77,8 @@ bool MainWindow::Create(HINSTANCE hInstance)
     wcex.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wcex.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     wcex.lpszClassName = CLASS_NAME;
+    wcex.hIcon = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON1));
+    wcex.hIconSm = LoadIcon(hInstance, MAKEINTRESOURCE(IDI_ICON1));
 
     RegisterClassExW(&wcex);
 
