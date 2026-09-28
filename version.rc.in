@@ -24,7 +24,7 @@ BEGIN
             VALUE "ProductVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.0"
             VALUE "ProductName", "WindowShield"
             VALUE "FileDescription", "WindowShield Application"
-            VALUE "CompanyName", "Empty Cyan"
+            VALUE "CompanyName", "jiejiebiezheyang"
             VALUE "LegalCopyright", "Copyright (C) 2026"
         END
         BLOCK "080404b0" // 简体中文 + Unicode
@@ -33,7 +33,7 @@ BEGIN
             VALUE "ProductVersion", "@PROJECT_VERSION_MAJOR@.@PROJECT_VERSION_MINOR@.@PROJECT_VERSION_PATCH@.0"
             VALUE "ProductName", "WindowShield"
             VALUE "FileDescription", "WindowShield 应用程序"
-            VALUE "CompanyName", "Empty Cyan"
+            VALUE "CompanyName", "jiejiebiezheyang"
             VALUE "LegalCopyright", "版权所有 (C) 2026"
         END
     END
