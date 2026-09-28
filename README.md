@@ -2,134 +2,137 @@
 
 # WindowShield
 
-**一个轻量级的 Windows 工具，用于控制窗口是否被屏幕共享 / 录屏软件捕获。**
+**A lightweight Windows utility that controls whether a window is captured by screen sharing / recording software.**
+
+<a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
 
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 ![Version](https://img.shields.io/badge/Version-1.2.0-brightgreen?style=flat-square)
 ![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?style=flat-square&logo=windows&logoColor=white)
 ![C++](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![Build](https://img.shields.io/badge/Build-CMake-064F8C?style=flat-square&logo=cmake&logoColor=white)
+[![Stars](https://img.shields.io/github/stars/jiejiebiezheyang/window-shield?style=flat-square&logo=github)](https://github.com/jiejiebiezheyang/window-shield/stargazers)
 
 </div>
 
 ---
 
-## 简介
+## Introduction
 
-在使用 Zoom、Teams、OBS 等屏幕共享 / 录屏软件时，有些窗口你并不希望被共享——比如聊天窗口、私人文档或游戏画面。WindowShield 可以一键将这些窗口排除在捕获范围之外，保护你的隐私。
+When you use screen sharing / recording software such as Zoom, Teams or OBS, there are windows you may not want to share — chat windows, private documents or game footage. WindowShield excludes those windows from capture with a single click and keeps your privacy safe.
 
-## 功能特性
+## Features
 
-- 📋 枚举系统中所有可见窗口并展示列表
-- ✅ 通过复选框一键开启 / 关闭窗口的捕获保护
-- 🔀 跨进程控制任意窗口
-- 🧩 同时支持 x86 与 x64 目标进程
-- 🔄 实时同步窗口状态与标题
-- 💾 记忆窗口保护状态，重启后自动恢复
-- 🔎 启动时自动检查更新
+- 📋 Enumerate all visible windows on the system and display them in a list
+- ✅ Toggle capture protection for a window with a single checkbox
+- 🔀 Control any window across process boundaries
+- 🧩 Support both x86 and x64 target processes
+- 🔄 Sync window state and title in real time
+- 💾 Remember protection state and restore it automatically after a restart
+- 🔎 Check for updates automatically on startup
 
-## 使用方法
+## Usage
 
-1. 以管理员身份运行程序
-2. 列表中会显示所有可见窗口
-3. 勾选窗口前的复选框 → 该窗口将被隐藏，不再被屏幕共享 / 录屏捕获
-4. 取消勾选 → 窗口恢复正常显示
+1. Run the program as administrator
+2. All visible windows are shown in the list
+3. Check the checkbox in front of a window → that window is hidden from screen sharing / recording
+4. Uncheck it → the window returns to normal
 
-## 技术原理
+## How It Works
 
 ### Display Affinity
 
-程序调用 Windows 的 [`SetWindowDisplayAffinity`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) API 控制窗口的捕获行为：
+The program calls the Windows [`SetWindowDisplayAffinity`](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) API to control capture behavior:
 
-| 值                                | 含义                   |
-| --------------------------------- | ---------------------- |
-| `WDA_EXCLUDEFROMCAPTURE` (`0x11`) | 窗口被排除在捕获之外   |
-| `0`                               | 窗口正常显示，可被捕获 |
+| Value                             | Meaning                             |
+| --------------------------------- | ----------------------------------- |
+| `WDA_EXCLUDEFROMCAPTURE` (`0x11`) | The window is excluded from capture |
+| `0`                               | The window is normal and capturable |
 
-### 跨进程注入
+### Cross-Process Injection
 
-`SetWindowDisplayAffinity` 只能作用于当前进程的窗口，因此程序通过以下步骤实现跨进程控制：
+`SetWindowDisplayAffinity` only works on windows of the current process, so cross-process control is implemented in the following steps:
 
-1. 获取目标窗口所属进程 ID
-2. 打开目标进程并检测其架构（x86 / x64）
-3. 解析目标进程中 `user32.dll` 的 PE 导出表，定位 `SetWindowDisplayAffinity` 函数地址
-4. 生成对应架构的 shellcode（x86 / x64）
-5. 在目标进程中分配内存并写入 shellcode
-6. 通过 `CreateRemoteThread` 创建远程线程执行
+1. Get the process ID that owns the target window
+2. Open the target process and detect its architecture (x86 / x64)
+3. Parse the PE export table of `user32.dll` in the target process to locate `SetWindowDisplayAffinity`
+4. Generate shellcode for the matching architecture (x86 / x64)
+5. Allocate memory in the target process and write the shellcode
+6. Create a remote thread via `CreateRemoteThread` to execute it
 
-### 状态持久化
+### State Persistence
 
-以进程可执行文件名（如 `notepad.exe`）为标识，将窗口的保护状态保存到注册表；程序启动后自动恢复上次的窗口状态。
+The protection state is stored in the registry, identified by the process executable name (e.g. `notepad.exe`); the previous state is restored automatically on startup.
 
-### 自动更新
+### Auto Update
 
-启动时通过 Gitee API 查询最新 Release，检测到新版本时提示用户前往下载。
+On startup the program queries the latest release through the Gitee API and prompts the user to download when a new version is found.
 
-## ⚠️ 杀毒软件误报
+## ⚠️ Antivirus False Positives
 
-由于使用了跨进程注入技术，程序可能被部分杀毒软件误报。
+Because cross-process injection is used, the program may be flagged by some antivirus products.
 
-**解决方法：**
+**How to resolve:**
 
-- 将程序添加到杀毒软件白名单 / 排除列表
-- Windows Defender：设置 → 更新和安全 → Windows 安全中心 → 病毒和威胁防护 → 管理设置 → 排除项 → 添加排除项
+- Add the program to your antivirus whitelist / exclusion list
+- Windows Defender: Settings → Update & Security → Windows Security → Virus & threat protection → Manage settings → Exclusions → Add an exclusion
 
-> 程序源代码完全开放，可自行编译验证安全性。
+> The source code is fully open — you can build it yourself to verify its safety.
 
-## 构建要求
+## Build Requirements
 
 - Windows 10 / 11
-- Visual Studio 2019+（或其他支持 C++17 的 MSVC 工具链）
+- Visual Studio 2019+ (or another MSVC toolchain supporting C++17)
 - CMake 3.15+
-- Ninja（CMake Presets 默认使用）
+- Ninja (used by default in the CMake Presets)
 
-## 构建
+## Build
 
 ```bash
 cmake --preset x64-release
 cmake --build --preset x64-release
 ```
 
-也可以使用传统方式：
+The traditional way also works:
 
 ```bash
 cmake -B build
 cmake --build build --config Release
 ```
 
-## 项目结构
+## Project Structure
 
 ```
 window-shield/
 ├── include/
-│   ├── MainWindow.h        # 主窗口类定义
-│   ├── WindowHandler.h     # 窗口枚举与跨进程注入核心
-│   ├── Updater.h           # 更新检查
-│   ├── Resource.h          # 资源定义
+│   ├── MainWindow.h        # Main window class definition
+│   ├── WindowHandler.h     # Window enumeration and cross-process injection core
+│   ├── Updater.h           # Update checking
+│   ├── Resource.h          # Resource definitions
 ├── src/
-│   ├── main.cpp            # 程序入口
-│   ├── MainWindow.cpp      # 主窗口实现（GUI 与窗口列表）
-│   ├── WindowHandler.cpp   # 跨进程注入实现
-│   └── Updater.cpp         # 更新检查实现
-├── CMakeLists.txt          # 构建配置
-├── CMakePresets.json       # CMake 预设
-├── version.rc.in           # 版本资源模板
-├── icon.ico                # 应用图标
+│   ├── main.cpp            # Program entry point
+│   ├── MainWindow.cpp      # Main window implementation (GUI and window list)
+│   ├── WindowHandler.cpp   # Cross-process injection implementation
+│   └── Updater.cpp         # Update checking implementation
+├── CMakeLists.txt          # Build configuration
+├── CMakePresets.json       # CMake presets
+├── version.rc.in           # Version resource template
+├── icon.ico                # Application icon
 └── LICENSE
 ```
 
-## 依赖
+## Dependencies
 
 - user32 / dwmapi / kernel32
 - psapi / advapi32
 - comctl32
 - Shell32 / WinHTTP
 
-## 注意事项
+## Notes
 
-- 需要管理员权限才能控制其他进程的窗口
-- 部分受保护的系统窗口可能无法被控制
-- 程序窗口自身默认启用捕获保护
+- Administrator privileges are required to control windows of other processes
+- Some protected system windows may not be controllable
+- The program's own window has capture protection enabled by default
 
 ## License
 
