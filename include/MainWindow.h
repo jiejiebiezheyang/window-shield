@@ -43,8 +43,6 @@ private:
     HWND m_hWnd;                    ///< 主窗口句柄
     HWND m_hListView;               ///< ListView 控件句柄
     HINSTANCE m_hInstance;          ///< 应用程序实例句柄
-    bool m_flagToPreserveSettings;  ///< 是否保留用户设置（首次加载后设为 true）
-    bool m_savedStatesApplied;      ///< 是否已应用保存的窗口状态
     std::unordered_map<HWND, WindowInfo> m_windowMap;  ///< 窗口句柄到窗口信息的映射
 
     /**
@@ -72,12 +70,24 @@ private:
     void OnTimer();
 
     /**
-     * @brief 应用保存的窗口状态
-     *
-     * 从注册表读取之前保存的窗口隐藏状态，并恢复对应窗口的 Display Affinity。
-     * 仅在首次定时器同步后调用一次。
+     * @brief 从注册表读取窗口已保存的 Display Affinity
+     * @param hWnd 目标窗口句柄
+     * @param affinity 输出参数，保存的 Display Affinity 值
+     * @return 注册表中存在该窗口的保存记录时返回 true
      */
-    void ApplySavedWindowStates();
+    bool LoadSavedWindowState(HWND hWnd, int& affinity);
+
+    /**
+     * @brief 初始化新加入列表的窗口复选框状态
+     * @param hWnd 目标窗口句柄
+     * @param itemIndex 该窗口在 ListView 中的行索引
+     *
+     * 窗口从托盘恢复、或被应用重建时会以新行加入列表，此时需要：
+     * 1. 若注册表中存在该进程的保存状态，则重新应用保护；
+     * 2. 若没有保存状态，则以窗口当前的实际状态初始化复选框，
+     *    避免把"窗口原本就受保护"误判成用户取消勾选。
+     */
+    void InitializeItemState(HWND hWnd, int itemIndex);
 
     /**
      * @brief 保存窗口状态到注册表

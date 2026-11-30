@@ -24,8 +24,6 @@ MainWindow::MainWindow()
     : m_hWnd(nullptr)
     , m_hListView(nullptr)
     , m_hInstance(nullptr)
-    , m_flagToPreserveSettings(false)
-    , m_savedStatesApplied(false)
 {
 }
 
@@ -238,18 +236,11 @@ void MainWindow::OnCreate()
  * 定时执行：
  * 1. 同步窗口列表（检测新窗口/已关闭窗口）
  * 2. 更新复选框状态（读取实际状态，响应用户操作）
- * 3. 首次同步后，应用保存的窗口状态
  */
 void MainWindow::OnTimer()
 {
     SyncWindowList();
     UpdateCheckStates();
-
-    if (!m_savedStatesApplied)
-    {
-        ApplySavedWindowStates();
-        m_savedStatesApplied = true;
-    }
 }
 
 /**
@@ -318,50 +309,74 @@ void MainWindow::SaveWindowState(HWND hWnd, int affinity)
 }
 
 /**
- * @brief 应用保存的窗口状态
+ * @brief 从注册表读取窗口已保存的 Display Affinity
+ * @param hWnd 目标窗口句柄
+ * @param affinity 输出参数，保存的 Display Affinity 值
+ * @return 注册表中存在该窗口的保存记录时返回 true
  *
- * 从注册表读取之前保存的窗口隐藏状态，对匹配的窗口：
- * 1. 设置复选框为勾选状态
- * 2. 调用 SetWindowDisplayAffinity 隐藏窗口
- *
- * 仅在首次定时器同步后调用一次，避免与正常同步逻辑冲突。
+ * 以进程可执行文件名为键查询注册表。窗口可能已经销毁重建，
+ * 因此不能用窗口句柄或行索引作为持久化标识。
  */
-void MainWindow::ApplySavedWindowStates()
+bool MainWindow::LoadSavedWindowState(HWND hWnd, int& affinity)
 {
+    affinity = 0;
+
+    std::wstring identifier = GetWindowIdentifier(hWnd);
+    if (identifier.empty())
+    {
+        return false;
+    }
+
     HKEY hKey;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, REGISTRY_KEY, 0, KEY_READ, &hKey) != ERROR_SUCCESS)
     {
-        return;
+        return false;
     }
 
-    int count = ListView_GetItemCount(m_hListView);
-    for (int i = 0; i < count; i++)
-    {
-        LVITEMW lvi = { 0 };
-        lvi.mask = LVIF_PARAM;
-        lvi.iItem = i;
-        ListView_GetItem(m_hListView, &lvi);
-        HWND handle = reinterpret_cast<HWND>(lvi.lParam);
-
-        std::wstring identifier = GetWindowIdentifier(handle);
-        if (identifier.empty())
-        {
-            continue;
-        }
-
-        DWORD affinity = 0;
-        DWORD dataSize = sizeof(affinity);
-        if (RegQueryValueExW(hKey, identifier.c_str(), nullptr, nullptr, reinterpret_cast<LPBYTE>(&affinity), &dataSize) == ERROR_SUCCESS)
-        {
-            if (affinity > 0)
-            {
-                ListView_SetCheckState(m_hListView, i, TRUE);
-                WindowHandler::SetWindowDisplayAffinity(handle, 0x11);
-            }
-        }
-    }
-
+    DWORD savedAffinity = 0;
+    DWORD dataSize = sizeof(savedAffinity);
+    LONG result = RegQueryValueExW(
+        hKey,
+        identifier.c_str(),
+        nullptr,
+        nullptr,
+        reinterpret_cast<LPBYTE>(&savedAffinity),
+        &dataSize);
     RegCloseKey(hKey);
+
+    if (result != ERROR_SUCCESS)
+    {
+        return false;
+    }
+
+    affinity = static_cast<int>(savedAffinity);
+    return affinity > 0;
+}
+
+/**
+ * @brief 初始化新加入列表的窗口复选框状态
+ * @param hWnd 目标窗口句柄
+ * @param itemIndex 该窗口在 ListView 中的行索引
+ *
+ * 最小化到托盘的窗口不可见，会被 SyncWindowList 移出列表；
+ * 重新打开时它的 HWND 可能不变，也可能被应用重建。无论哪种情况
+ * 都要在这里根据注册表记录恢复保护，否则保存的状态会丢失。
+ */
+void MainWindow::InitializeItemState(HWND hWnd, int itemIndex)
+{
+    int savedAffinity = 0;
+    int actualAffinity = WindowHandler::GetWindowDisplayAffinity(hWnd);
+
+    if (LoadSavedWindowState(hWnd, savedAffinity) && actualAffinity != savedAffinity)
+    {
+        // 窗口重新出现，恢复用户此前保存的保护状态
+        WindowHandler::SetWindowDisplayAffinity(hWnd, savedAffinity);
+        actualAffinity = WindowHandler::GetWindowDisplayAffinity(hWnd);
+    }
+
+    // 复选框始终与实际状态保持一致。新建行不能默认停留在未勾选，
+    // 否则下一轮 UpdateCheckStates 会把已有保护误判成用户取消勾选。
+    ListView_SetCheckState(m_hListView, itemIndex, actualAffinity > 0 ? TRUE : FALSE);
 }
 
 /**
@@ -445,7 +460,12 @@ void MainWindow::SyncWindowList()
             lvi.iItem = ListView_GetItemCount(m_hListView);
             lvi.pszText = const_cast<LPWSTR>(window.title.c_str());
             lvi.lParam = reinterpret_cast<LPARAM>(window.handle);
-            ListView_InsertItem(m_hListView, &lvi);
+            int index = ListView_InsertItem(m_hListView, &lvi);
+            if (index >= 0)
+            {
+                // 新窗口（如从托盘重新打开）需要恢复保存的保护状态
+                InitializeItemState(window.handle, index);
+            }
         }
     }
 
@@ -485,10 +505,6 @@ void MainWindow::SyncWindowList()
  * 1. 读取每个窗口的实际 Display Affinity 状态
  * 2. 如果用户更改了复选框，调用 SetWindowDisplayAffinity
  * 3. 同步复选框状态与实际状态
- *
- * flagToPreserveSettings 标志：
- * - 首次加载时为 false，不响应用户操作
- * - 之后为 true，响应用户操作
  */
 void MainWindow::UpdateCheckStates()
 {
@@ -510,18 +526,15 @@ void MainWindow::UpdateCheckStates()
         BOOL checked = ListView_GetCheckState(m_hListView, i);
 
         // 如果用户更改了复选框，应用更改
-        if (m_flagToPreserveSettings)
+        bool target = checked != FALSE;
+        if (target != isProtected)
         {
-            bool target = checked != FALSE;
-            if (target != isProtected)
-            {
-                // 调用跨进程注入设置 Display Affinity
-                WindowHandler::SetWindowDisplayAffinity(handle, target ? 0x11 : 0x0);
-                status = WindowHandler::GetWindowDisplayAffinity(handle);
-                isProtected = status > 0;
-                // 保存窗口状态到注册表
-                SaveWindowState(handle, target ? 0x11 : 0x0);
-            }
+            // 调用跨进程注入设置 Display Affinity
+            WindowHandler::SetWindowDisplayAffinity(handle, target ? 0x11 : 0x0);
+            status = WindowHandler::GetWindowDisplayAffinity(handle);
+            isProtected = status > 0;
+            // 保存窗口状态到注册表
+            SaveWindowState(handle, target ? 0x11 : 0x0);
         }
 
         // 同步复选框状态
@@ -530,9 +543,6 @@ void MainWindow::UpdateCheckStates()
             ListView_SetCheckState(m_hListView, i, isProtected ? TRUE : FALSE);
         }
     }
-
-    // 首次加载完成后，启用用户设置保留
-    m_flagToPreserveSettings = true;
 }
 
 /**
