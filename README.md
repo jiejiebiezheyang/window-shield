@@ -28,7 +28,7 @@ When you use screen sharing / recording software such as Zoom, Teams or OBS, the
 - 🔀 Control any window across process boundaries
 - 🧩 Support both x86 and x64 target processes
 - 🔄 Sync window state and title in real time
-- 💾 Remember protection state and restore it automatically after a restart
+- 💾 Remember protection state per application and restore it when a window reappears (e.g. from the tray) or the app restarts
 - 🔎 Check for updates automatically on startup
 
 ## Usage
@@ -37,6 +37,7 @@ When you use screen sharing / recording software such as Zoom, Teams or OBS, the
 2. All visible windows are shown in the list
 3. Check the checkbox in front of a window → that window is hidden from screen sharing / recording
 4. Uncheck it → the window returns to normal
+5. Minimize a window to the tray and open it again → its previous protection state is restored
 
 ## How It Works
 
@@ -62,7 +63,9 @@ The program calls the Windows [`SetWindowDisplayAffinity`](https://learn.microso
 
 ### State Persistence
 
-The protection state is stored in the registry, identified by the process executable name (e.g. `notepad.exe`); the previous state is restored automatically on startup.
+The protection state is stored in the registry under `HKEY_CURRENT_USER\Software\WindowShield`, identified by the process executable name (e.g. `notepad.exe`). The saved state is re-applied whenever a window of that process appears again — after minimizing to the tray, after the window is recreated, or after the application restarts.
+
+Because the executable name is the identifier, all top-level windows of the same application share one protection state. For example, protecting NetEase Cloud Music also restores protection for its lyrics window; unchecking any one of them clears the saved state for all of them. Window titles are not part of the identifier, so titles that change (e.g. the current song) do not affect restoration.
 
 ### Auto Update
 
@@ -90,7 +93,7 @@ Because cross-process injection is used, the program may be flagged by some anti
 
 ```bash
 cmake --preset x64-release
-cmake --build --preset x64-release
+cmake --build out/build/x64-release
 ```
 
 The traditional way also works:
@@ -133,6 +136,7 @@ window-shield/
 - Administrator privileges are required to control windows of other processes
 - Some protected system windows may not be controllable
 - The program's own window has capture protection enabled by default
+- Protection state is keyed by executable name, so every window of the same application shares it
 
 ## License
 
